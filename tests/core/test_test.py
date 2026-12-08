@@ -1362,6 +1362,36 @@ test_foo:
     )
 
 
+def test_arrays_with_null_elements() -> None:
+    # DuckDB returns numeric arrays that contain NULLs as numpy masked arrays
+    _check_successful_or_raise(
+        _create_test(
+            body=load_yaml(
+                """
+test_foo:
+  model: sushi.foo
+  inputs:
+    raw:
+      - id: 1
+  outputs:
+    query:
+      - ints: [1, null]
+        floats: [1.5, null]
+        bools: [true, null]
+        nested: [[1, null]]
+        strings: ['a', null]
+                """
+            ),
+            test_name="test_foo",
+            model=_create_model(
+                "SELECT [id, NULL] AS ints, [id * 1.5, NULL] AS floats, [id = 1, NULL] AS bools, "
+                "[[id, NULL]] AS nested, ['a', NULL] AS strings FROM raw"
+            ),
+            context=Context(config=Config(model_defaults=ModelDefaultsConfig(dialect="duckdb"))),
+        ).run()
+    )
+
+
 def test_freeze_time_does_not_patch_shared_generator() -> None:
     from sqlglot.dialects.dialect import Dialect
     from sqlglot.generator import _DISPATCH_CACHE
@@ -2193,6 +2223,10 @@ def test_test_generation(tmp_path: Path) -> None:
         (  # Array of maps
             "[MAP {'key': 'value1'}, MAP {'key': 'value2'}]",
             [{"col": [{"key": "value1"}, {"key": "value2"}]}],
+        ),
+        (  # Array of integers with a NULL
+            "[1, NULL]",
+            [{"col": [1, None]}],
         ),
         (  # Array of structs
             "[{'key': 'value1'}, {'key': 'value2'}]",

@@ -327,6 +327,9 @@ class ModelTest(unittest.TestCase):
         )
 
         def _to_hashable(x: t.Any) -> t.Any:
+            if isinstance(x, np.ma.MaskedArray):
+                # Arrays that contain NULLs can be returned as masked arrays, e.g. by DuckDB
+                x = x.tolist()
             if isinstance(x, (list, np.ndarray)):
                 return tuple(_to_hashable(v) for v in x)
             if isinstance(x, dict):
@@ -1095,6 +1098,9 @@ def _normalize_df_value(value: t.Any) -> t.Any:
     """Normalize data in a pandas dataframe so ruamel and sqlglot can deal with it."""
     import numpy as np
 
+    if isinstance(value, np.ma.MaskedArray):
+        # Arrays that contain NULLs can be returned as masked arrays, e.g. by DuckDB
+        value = value.tolist()
     if isinstance(value, (list, np.ndarray)):
         return [_normalize_df_value(v) for v in value]
     if isinstance(value, dict):
