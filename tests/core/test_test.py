@@ -2230,6 +2230,10 @@ def test_test_generation(tmp_path: Path) -> None:
             "{'key1': {'subkey1': 'value1'}, 'key2': {'subkey2': 'value2'}}",
             [{"col": {"key1": {"subkey1": "value1"}, "key2": {"subkey2": "value2"}}}],
         ),
+        (  # UUID
+            "'123e4567-e89b-12d3-a456-426614174000'::UUID",
+            [{"col": "123e4567-e89b-12d3-a456-426614174000"}],
+        ),
     ],
 )
 def test_test_generation_with_data_structures(tmp_path: Path, column: str, expected: str) -> None:
@@ -3140,6 +3144,34 @@ def test_timestamp_normalization() -> None:
             ),
             test_name="test_foo",
             model=model,
+            context=Context(config=Config(model_defaults=ModelDefaultsConfig(dialect="duckdb"))),
+        ).run()
+    )
+
+
+def test_uuid_columns() -> None:
+    # The NULL comes first in the query's output, to check that it's not used to infer the type
+    _check_successful_or_raise(
+        _create_test(
+            body=load_yaml(
+                """
+test_foo:
+  model: sushi.foo
+  inputs:
+    raw:
+      columns:
+        id: uuid
+      rows:
+        - id: 123e4567-e89b-12d3-a456-426614174000
+        - id: null
+  outputs:
+    query:
+      - id: null
+      - id: 123E4567-E89B-12D3-A456-426614174000
+                """
+            ),
+            test_name="test_foo",
+            model=_create_model("SELECT id FROM raw ORDER BY id NULLS FIRST"),
             context=Context(config=Config(model_defaults=ModelDefaultsConfig(dialect="duckdb"))),
         ).run()
     )

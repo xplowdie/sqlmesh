@@ -6,6 +6,7 @@ import datetime
 import threading
 import typing as t
 import unittest
+import uuid
 from collections import Counter
 from contextlib import nullcontext, contextmanager, AbstractContextManager
 from itertools import chain
@@ -295,22 +296,28 @@ class ModelTest(unittest.TestCase):
         # We determine the type from a single sentinel value, but since the `actual` df is
         # coming from a database query, it is safe to assume that the column contains only
         # a single type.
-        object_sentinel_values = {
-            col: actual[col][0]
-            for col in actual_types
-            if is_object_dtype(actual_types[col]) and len(actual[col]) != 0
-        }
+        object_sentinel_values = {}
+        for col in actual_types:
+            if is_object_dtype(actual_types[col]):
+                # The first row can be NULL, so we look for the first value that has a type
+                non_null_values = actual[col].dropna()
+                if len(non_null_values) != 0:
+                    object_sentinel_values[col] = non_null_values.iloc[0]
         for col, value in object_sentinel_values.items():
             try:
                 # can't use `isinstance()` here - https://stackoverflow.com/a/68743663/1707525
                 value_type = type(value)
                 if value_type in (datetime.date, datetime.time, datetime.datetime):
                     expected[col] = _parse_expected_datetime_column(expected[col], value_type)
+                elif value_type is uuid.UUID:
+                    expected[col] = expected[col].map(
+                        lambda v: uuid.UUID(v) if isinstance(v, str) else v
+                    )
             except Exception as e:
                 from sqlmesh.core.console import get_console
 
                 get_console().log_warning(
-                    f"Failed to convert expected value for {col} into `datetime` "
+                    f"Failed to convert expected value for {col} into `{value_type.__name__}` "
                     f"for unit test '{str(self)}'. {str(e)}."
                 )
 
@@ -1103,6 +1110,8 @@ def _normalize_df_value(value: t.Any) -> t.Any:
             # so we convert to {'key1': 10, 'key2': 20} (TODO: handle more dialects here)
             return {k: _normalize_df_value(v) for k, v in zip(value["key"], value["value"])}
         return {k: _normalize_df_value(v) for k, v in value.items()}
+    if isinstance(value, uuid.UUID):
+        return str(value)
     return value
 
 
