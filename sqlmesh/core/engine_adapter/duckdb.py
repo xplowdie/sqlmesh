@@ -154,11 +154,15 @@ class DuckDBEngineAdapter(LogicalMergeMixin, GetCurrentCatalogFromFunctionMixin,
 
         however, we can get the behaviour of other databases by casting to double first:
         select cast(cast(3.14159 as double) as decimal(38, 3)) -> 3.142
+
+        NaN, Infinity and values that don't fit in the decimal can't be cast to it, so they are
+        compared by their text representation instead.
         """
-        return exp.cast(
-            exp.cast(col, "DOUBLE"),
-            f"DECIMAL(38, {precision})",
+        as_double = exp.cast(col, "DOUBLE")
+        as_decimal = exp.TryCast(
+            this=as_double.copy(), to=exp.DataType.build(f"DECIMAL(38, {precision})")
         )
+        return exp.func("COALESCE", exp.cast(as_decimal, "VARCHAR"), exp.cast(as_double, "VARCHAR"))
 
     def _create_table(
         self,
